@@ -105,6 +105,36 @@ def _extract_turns(result) -> list[Turn]:
     return turns
 
 
+def _load_waveform(wav_path: Path) -> dict:
+    """Загружает WAV (16-бит PCM) в память как waveform-словарь pyannote.
+
+    Передача звука в памяти (``{'waveform': tensor, 'sample_rate': int}``)
+    позволяет полностью обойти декодирование через torchcodec — его
+    нативные библиотеки не всегда загружаются в контейнере.
+    """
+    import wave
+
+    import numpy as np
+    import torch
+
+    with wave.open(str(wav_path), "rb") as wav_file:
+        channels = wav_file.getnchannels()
+        sample_width = wav_file.getsampwidth()
+        sample_rate = wav_file.getframerate()
+        raw = wav_file.readframes(wav_file.getnframes())
+
+    if sample_width != 2:
+        raise RuntimeError(
+            f"Неожиданная разрядность WAV: {sample_width * 8} бит (ожидалось 16)"
+        )
+
+    samples = np.frombuffer(raw, dtype="<i2")
+    if channels > 1:
+        samples = samples.reshape(-1, channels).mean(axis=1)
+    waveform = torch.from_numpy(samples.astype(np.float32) / 32768.0).unsqueeze(0)
+    return {"waveform": waveform, "sample_rate": sample_rate, "uri": wav_path.stem}
+
+
 def diarize(wav_path: Path, pipeline, config: Config) -> list[Turn]:
     """Возвращает список рёбер ``(start, end, метка_спикера)`` для WAV-файла."""
     kwargs: dict = {}
@@ -116,8 +146,9 @@ def diarize(wav_path: Path, pipeline, config: Config) -> list[Turn]:
         kwargs["max_speakers"] = config.max_speakers
 
     logger.info("Диаризация: %s …", wav_path.name)
+    payload = _load_waveform(wav_path)
     try:
-        result = pipeline(str(wav_path), **kwargs)
+        result = pipeline(payload, **kwargs)
     except TypeError as exc:
         if not kwargs:
             raise
@@ -126,7 +157,7 @@ def diarize(wav_path: Path, pipeline, config: Config) -> list[Turn]:
             ", ".join(sorted(kwargs)),
             exc,
         )
-        result = pipeline(str(wav_path))
+        result = pipeline(payload)
     turns = _extract_turns(result)
 
     speakers = sorted({label for _, _, label in turns})
