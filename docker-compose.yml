@@ -1,0 +1,21 @@
+services:
+  transcriber:
+    build: .
+    image: audio-transcriber:latest
+    container_name: audio-transcriber
+    restart: "no"
+    env_file:
+      - .env
+    volumes:
+      # сюда кладём MP3-файлы
+      - ./input:/data/input
+      # сюда появятся расшифровки
+      - ./output:/data/output
+      # кэш моделей (whisper + pyannote), чтобы не скачивать при каждом запуске
+      - model-cache:/models
+    environment:
+      # отключить анонимную телеметрию pyannote
+      PYANNOTE_METRICS_ENABLED: "0"
+
+volumes:
+  model-cache:

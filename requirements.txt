@@ -1,0 +1,5 @@
+# Speech recognition (Whisper via CTranslate2)
+faster-whisper==1.2.1
+
+# Speaker diarization (тянет за собой torch, torchcodec, lightning и др.)
+pyannote.audio==4.2.0
