@@ -19,7 +19,7 @@ class TestDefaults:
         config = load_config({})
         assert config.input_dir == Path("/data/input")
         assert config.output_dir == Path("/data/output")
-        assert config.whisper_model == "small"
+        assert config.whisper_model == "medium"
         assert config.language == "auto"
         assert config.device == "cpu"
         assert config.compute_type == "int8"
@@ -31,6 +31,8 @@ class TestDefaults:
         assert config.pause_gap == 1.0
         assert config.max_phrase_duration == 30.0
         assert config.watch_interval == 0.0
+        assert config.smooth_boundaries is True
+        assert config.vad_filter is True
 
     def test_defaults_cuda_device_changes_compute_type(self):
         config = load_config({"DEVICE": "cuda"})
@@ -103,6 +105,12 @@ class TestEnvOverrides:
 
     def test_watch_interval(self):
         assert load_config({"WATCH_INTERVAL": "30"}).watch_interval == 30.0
+
+    def test_bool_overrides(self):
+        assert load_config({"SMOOTH_BOUNDARIES": "0"}).smooth_boundaries is False
+        assert load_config({"VAD_FILTER": "false"}).vad_filter is False
+        assert load_config({"SMOOTH_BOUNDARIES": "1"}).smooth_boundaries is True
+        assert load_config({"VAD_FILTER": ""}).vad_filter is True
 
     def test_audio_extensions(self):
         config = load_config({"AUDIO_EXTENSIONS": "mp3,wav"})

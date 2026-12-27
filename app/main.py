@@ -9,7 +9,12 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from .alignment import apply_speaker_names, assign_speakers, build_phrases
+from .alignment import (
+    apply_speaker_names,
+    assign_speakers,
+    build_phrases,
+    smooth_speaker_boundaries,
+)
 from .asr import load_model, transcribe_words
 from .audio import convert_to_wav, find_audio_files
 from .config import Config, ConfigError, load_config
@@ -47,6 +52,8 @@ def process_file(audio_path: Path, config: Config, whisper_model, pipeline) -> l
         logger.warning("Речь в файле %s не обнаружена", audio_path.name)
 
     assigned = assign_speakers(words, turns)
+    if config.smooth_boundaries:
+        assigned = smooth_speaker_boundaries(assigned)
     phrases = build_phrases(
         assigned,
         pause_gap=config.pause_gap,

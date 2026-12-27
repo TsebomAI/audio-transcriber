@@ -40,7 +40,7 @@ def transcribe_words(model, audio_path: Path, config: Config) -> list[Word]:
         language=language,
         beam_size=config.beam_size,
         word_timestamps=True,
-        vad_filter=True,
+        vad_filter=config.vad_filter,
     )
 
     logger.info(

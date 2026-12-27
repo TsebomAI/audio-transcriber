@@ -83,6 +83,71 @@ def assign_speakers(words: list[Word], turns: list[Turn]) -> list[Word]:
     ]
 
 
+# Граница диаризации может «отъесть» слово у соседнего спикера:
+# «To the following questions…» — слово «To» попало предыдущему спикеру.
+SMOOTH_MAX_GAP = 0.5  # макс. зазор до следующего слова, сек
+SMOOTH_MIN_FOLLOW_WORDS = 2  # сколько слов должны продолжить следующий спикер…
+SMOOTH_MIN_FOLLOW_DURATION = 1.5  # …или на какую длительность
+
+
+def smooth_speaker_boundaries(
+    words: list[Word],
+    max_gap: float = SMOOTH_MAX_GAP,
+    min_follow_words: int = SMOOTH_MIN_FOLLOW_WORDS,
+    min_follow_duration: float = SMOOTH_MIN_FOLLOW_DURATION,
+) -> list[Word]:
+    """Возвращает «отъеденные» на границах слова их законному спикеру.
+
+    Слово переназначается следующему спикеру, если:
+      * оно не заканчивается знаком конца предложения (иначе пострадают
+        короткие ответы «Yes.»/«No.»);
+      * следующее слово принадлежит другому спикеру и это слово не
+        разорвано паузой;
+      * следующий спикер продолжает хотя бы ``min_follow_words`` слов
+        или не меньше ``min_follow_duration`` секунд — то есть слово
+        действительно было его началом, а не самостоятельной репликой.
+    """
+    if not words:
+        return words
+
+    speakers: list[str | None] = [word.speaker for word in words]
+
+    for _ in range(len(words) + 1):  # итерации до стабилизации (с запасом)
+        changed = False
+        for i in range(len(words) - 1):
+            current = speakers[i]
+            nxt = speakers[i + 1]
+            if current is None or nxt is None or nxt == current:
+                continue
+            if ends_sentence(words[i].text):
+                continue
+            gap = words[i + 1].start - words[i].end
+            if gap > max_gap:
+                continue
+
+            # продолжает ли следующий спикер свою речь?
+            follow_words = 0
+            j = i + 1
+            while j < len(words) and speakers[j] == nxt:
+                follow_words += 1
+                j += 1
+            follow_duration = 0.0
+            if follow_words:
+                follow_duration = words[j - 1].end - words[i + 1].start
+
+            if (
+                follow_words >= min_follow_words
+                or follow_duration >= min_follow_duration
+            ):
+                speakers[i] = nxt
+                changed = True
+
+        if not changed:
+            break
+
+    return [replace(word, speaker=speakers[i]) for i, word in enumerate(words)]
+
+
 def ends_sentence(text: str) -> bool:
     """Заканчивается ли текст признаком конца предложения («….» «…?» «…!»)."""
     stripped = text.strip()

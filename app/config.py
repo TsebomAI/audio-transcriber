@@ -151,6 +151,13 @@ def _choice(env: Mapping[str, str], name: str, allowed: tuple[str, ...], default
     return raw
 
 
+def _bool(env: Mapping[str, str], name: str, default: bool = True) -> bool:
+    raw = _value(env, name, "")
+    if not raw:
+        return default
+    return raw.lower() not in ("0", "false", "no", "off")
+
+
 def _output_formats(env: Mapping[str, str]) -> tuple[str, ...]:
     raw = _value(env, "OUTPUT_FORMATS", "")
     if not raw:
@@ -188,7 +195,7 @@ class Config:
     input_dir: Path = Path(DEFAULT_INPUT_DIR)
     output_dir: Path = Path(DEFAULT_OUTPUT_DIR)
     hf_token: str = ""
-    whisper_model: str = "small"
+    whisper_model: str = "medium"
     language: str = "auto"
     device: str = "cpu"
     compute_type: str = "int8"
@@ -203,6 +210,8 @@ class Config:
     max_phrase_duration: float = 30.0
     watch_interval: float = 0.0
     diarization_model: str = DEFAULT_DIARIZATION_MODEL
+    smooth_boundaries: bool = True
+    vad_filter: bool = True
 
 
 def load_config(env: Mapping[str, str] | None = None) -> Config:
@@ -226,7 +235,7 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         input_dir=Path(_value(env, "INPUT_DIR", DEFAULT_INPUT_DIR)).expanduser(),
         output_dir=Path(_value(env, "OUTPUT_DIR", DEFAULT_OUTPUT_DIR)).expanduser(),
         hf_token=_value(env, "HF_TOKEN", ""),
-        whisper_model=_value(env, "WHISPER_MODEL", "small"),
+        whisper_model=_value(env, "WHISPER_MODEL", "medium"),
         language=language,
         device=device,
         compute_type=_choice(env, "COMPUTE_TYPE", VALID_COMPUTE_TYPES, default_compute),
@@ -241,4 +250,6 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         max_phrase_duration=_float(env, "MAX_PHRASE_DURATION", 30.0, minimum=1.0),
         watch_interval=_float(env, "WATCH_INTERVAL", 0.0, minimum=0.0),
         diarization_model=_value(env, "DIARIZATION_MODEL", DEFAULT_DIARIZATION_MODEL),
+        smooth_boundaries=_bool(env, "SMOOTH_BOUNDARIES"),
+        vad_filter=_bool(env, "VAD_FILTER"),
     )

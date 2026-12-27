@@ -9,6 +9,7 @@ from app.alignment import (
     ends_sentence,
     join_words,
     apply_speaker_names,
+    smooth_speaker_boundaries,
 )
 from app.config import SpeakerNames
 
@@ -140,6 +141,94 @@ class TestBuildPhrases:
         words = [Word(0.0, 1.0, "тишина", None)]
         phrases = build_phrases(words)
         assert phrases[0].speaker == ""
+
+
+class TestSmoothSpeakerBoundaries:
+    @staticmethod
+    def _w(start, end, text, speaker):
+        return Word(start, end, text, speaker)
+
+    def test_reclaims_stolen_boundary_word(self):
+        # «To» утащено предыдущим спикером, но начинается фразой другого
+        words = [
+            self._w(0.0, 1.0, "I", "B"),
+            self._w(1.0, 1.4, "give", "B"),
+            self._w(1.4, 1.9, "information.", "B"),
+            self._w(1.9, 2.0, "To", "B"),  # <- должно стать A
+            self._w(2.0, 2.3, "the", "A"),
+            self._w(2.3, 3.0, "following", "A"),
+            self._w(3.0, 4.0, "questions,", "A"),
+            self._w(4.0, 5.0, "the", "A"),
+            self._w(5.0, 5.5, "answer", "A"),
+            self._w(5.5, 5.8, "is", "A"),
+            self._w(5.8, 6.0, "yes", "A"),
+            self._w(6.0, 6.3, "or", "A"),
+            self._w(6.3, 6.6, "no.", "A"),
+        ]
+        result = smooth_speaker_boundaries(words)
+        assert [word.speaker for word in result][3] == "A"
+        # остальные слова не тронуты
+        assert [word.speaker for word in result][:3] == ["B", "B", "B"]
+
+    def test_short_answers_are_protected(self):
+        # «Yes.» заканчивается точкой — не должно быть переназначено
+        words = [
+            self._w(0.0, 1.0, "Do", "A"),
+            self._w(1.0, 1.5, "you", "A"),
+            self._w(1.5, 2.0, "understand?", "A"),
+            self._w(2.5, 3.0, "Yes.", "B"),
+            self._w(3.5, 4.0, "Does", "A"),
+            self._w(4.0, 4.5, "Richie", "A"),
+            self._w(4.5, 5.0, "trust", "A"),
+            self._w(5.0, 5.5, "you?", "A"),
+        ]
+        result = smooth_speaker_boundaries(words)
+        assert result[3].speaker == "B"
+
+    def test_isolated_word_without_continuation_stays(self):
+        # следующий спикер не продолжает — слово остаётся своим
+        words = [
+            self._w(0.0, 1.0, "hello", "A"),
+            self._w(1.0, 1.3, "In", "B"),
+            self._w(1.4, 1.7, "ok", "A"),  # A продолжает всего одно короткое слово
+        ]
+        result = smooth_speaker_boundaries(words)
+        assert result[1].speaker == "B"
+
+    def test_island_between_speakers_is_merged(self):
+        # одиночное слово между двумя спикерами с продолжением
+        words = [
+            self._w(0.0, 1.0, "a", "A"),
+            self._w(1.0, 1.3, "In", "B"),
+            self._w(1.4, 2.0, "b", "A"),
+            self._w(2.0, 3.0, "c", "A"),
+            self._w(3.0, 4.0, "d", "A"),
+        ]
+        result = smooth_speaker_boundaries(words)
+        assert [word.speaker for word in result] == ["A", "A", "A", "A", "A"]
+
+    def test_pause_before_does_not_block_reclaim(self):
+        # Реальная ситуация (MobLand): после вопроса «Does Richie trust you?»
+        # пауза ~2.6 c, затем тот же спикер продолжает «In Richie's... is
+        # yes or no?» — слово «In» должно вернуться ему, несмотря на паузу
+        # перед ним.
+        words = [
+            self._w(0.0, 1.5, "Does", "A"),
+            self._w(1.5, 2.0, "Richie", "A"),
+            self._w(2.0, 2.5, "trust", "A"),
+            self._w(2.5, 3.0, "you?", "A"),
+            self._w(5.6, 5.9, "In", "B"),  # пауза 2.6 c перед словом
+            self._w(5.9, 6.3, "Richie's...", "A"),
+            self._w(6.3, 6.6, "is", "A"),
+            self._w(6.6, 7.0, "yes", "A"),
+            self._w(7.0, 7.3, "or", "A"),
+            self._w(7.3, 7.6, "no?", "A"),
+        ]
+        result = smooth_speaker_boundaries(words)
+        assert result[4].speaker == "A"
+
+    def test_empty_list(self):
+        assert smooth_speaker_boundaries([]) == []
 
 
 class TestApplySpeakerNames:
