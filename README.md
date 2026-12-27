@@ -166,6 +166,7 @@ pytest
 
 | Симптом | Причина / решение |
 |---|---|
+| `TypeError: open() got an unexpected keyword argument 'metadata_errors'` | Несовместимость faster-whisper 1.2.1 с PyAV ≥ 19; в `requirements.txt` стоит пин `av<19` — пересобери образ (`docker compose build`) |
 | `torchcodec is not installed correctly` в логах | Это не ошибка: контейнер передаёт звук в pyannote прямо из памяти (waveform-словарь), декодер torchcodec не используется |
 | `HF_TOKEN не задан` | Впишите токен в `.env` |
 | Ошибка 403/Gated при загрузке модели | Примите условия на странице модели (шаг 1.2) |
